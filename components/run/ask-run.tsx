@@ -14,6 +14,8 @@ export const PAGE_STATUS: Record<string, string> = {
     robots: 'The site asks bots to stay out', summary: 'Could not open, used the search summary', failed: 'Could not open',
 }
 
+const NO_SOURCES = 'None of the search sources answered just now. Please try again in a few minutes.'
+
 function site(url: string) {
     try {
         return new URL(url).hostname.replace(/^www\./, '')
@@ -36,6 +38,7 @@ export function AskRun({ run, events, ended }: { run: Run; events: RunEvent[]; e
     const quotes = useEventsOf<Quotes>(events, 'quotes')[0]
     const read = pages.filter((p) => p.words > 0).length
 
+    const allFailed = searches.length > 0 && searches.every((s) => s.failed)
     const sources = Object.entries(
         searches.reduce<Record<string, { found: number; failed: boolean }>>((all, s) => {
             const old = all[s.source] ?? { found: 0, failed: true }
@@ -50,7 +53,7 @@ export function AskRun({ run, events, ended }: { run: Run; events: RunEvent[]; e
 
             {answer && (
                 <section className="glass-card glow-border space-y-5 rounded-2xl p-6">
-                    {answer.claims.length === 0 && <p className="text-lg">Scout read {answer.pages_read} pages and found no answer it could back with a quote. Try asking in a different way.</p>}
+                    {answer.claims.length === 0 && <p className="text-lg">{allFailed ? NO_SOURCES : `Scout read ${answer.pages_read} pages and found no answer it could back with a quote. Try asking in a different way.`}</p>}
                     {answer.claims.map((c, i) => (
                         <div key={i}>
                             <p className="text-lg leading-relaxed">{c.text}</p>
@@ -71,7 +74,7 @@ export function AskRun({ run, events, ended }: { run: Run; events: RunEvent[]; e
             {quotes && (
                 <section className="space-y-3">
                     <h2 className="text-xl font-semibold">Best passages</h2>
-                    {quotes.quotes.length === 0 && <p className="glass-card rounded-2xl p-5">Scout could not find a page about this. Try different words.</p>}
+                    {quotes.quotes.length === 0 && <p className="glass-card rounded-2xl p-5">{allFailed ? NO_SOURCES : 'Scout could not find a page about this. Try different words.'}</p>}
                     {quotes.quotes.map((q, i) => (
                         <blockquote key={i} className="glass-card rounded-2xl p-5">
                             <p>{q.quote}</p>

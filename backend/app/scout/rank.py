@@ -18,6 +18,20 @@ def words(text: str) -> list[str]:
     return [w for w in SPLIT.split(text.casefold()) if w]
 
 
+QUESTION_WORDS = {
+    "a", "an", "and", "are", "be", "can", "did", "do", "does", "for", "from", "how", "i", "in",
+    "is", "it", "me", "my", "of", "on", "or", "should", "tell", "that", "the", "their", "there", "these",
+    "this", "to", "was", "were", "what", "when", "where", "which", "who", "whom", "whose", "why", "will", "with",
+    "would", "you", "your",
+}
+
+
+def keywords(question: str) -> str:
+    """Drop words like "when was the", which make plain keyword searches find nothing."""
+    kept = [w for w in SPLIT.split(question) if w and w.casefold() not in QUESTION_WORDS]
+    return " ".join(kept) or question
+
+
 def url_key(url: str) -> str:
     parts = urlsplit(url)
     return f"{(parts.hostname or '').removeprefix('www.')}{parts.path.rstrip('/')}?{parts.query}"
@@ -73,7 +87,7 @@ def best_passages(passages: list[Passage], query: str, limit: int = 14, per_page
     counts = [Counter(words(f"{p.title} {p.text}")) for p in passages]
     lengths = [sum(c.values()) for c in counts]
     average = sum(lengths) / len(lengths)
-    wanted = set(words(query))
+    wanted = set(words(query)) - QUESTION_WORDS or set(words(query))
     seen_in = {w: sum(w in c for c in counts) for w in wanted}
     for passage, count, length in zip(passages, counts, lengths, strict=True):
         passage.score = sum(

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     brave_api_key: str = ""
     searxng_url: str = ""
 
+    # Some sites, Wikipedia among them, give bots more room if they say who runs them. Example: "https://your-site.in"
+    bot_contact: str = ""
+
     cors_origins: list[str] = ["http://localhost:3000"]
     data_dir: str = "./data"
     chromium_path: str = ""

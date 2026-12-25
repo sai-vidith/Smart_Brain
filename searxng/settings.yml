@@ -1,0 +1,7 @@
+# A private search server for Axon. It asks many public search engines at once and needs no paid key.
+use_default_settings: true
+server:
+  secret_key: "local-only-not-a-secret"  # this server listens only on your own computer
+  limiter: false
+search:
+  formats: [html, json]  # Axon reads the json one

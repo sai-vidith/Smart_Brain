@@ -3,16 +3,18 @@
 Each source is one small function: a query goes in, a list of hits comes out.
 """
 
+import asyncio
 import html
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 
 from app.config import settings
 
-USER_AGENT = "AxonBot/1.0 (open-source research tool)"
+USER_AGENT = f"AxonBot/1.0 ({settings.bot_contact or 'open-source research tool'})"
 
 
 @dataclass
@@ -29,6 +31,10 @@ def plain(text: str | None) -> str:
 
 async def _json(http: httpx.AsyncClient, url: str, params: dict, headers: dict | None = None) -> dict:
     reply = await http.get(url, params=params, headers=headers)
+    if reply.status_code in (429, 503):  # busy: wait a moment and ask once more
+        wait = reply.headers.get("retry-after", "")
+        await asyncio.sleep(min(int(wait), 5) if wait.isdigit() else 2)
+        reply = await http.get(url, params=params, headers=headers)
     reply.raise_for_status()
     return reply.json()
 
@@ -44,14 +50,16 @@ async def wikipedia(http: httpx.AsyncClient, query: str) -> list[Hit]:
     data = await _json(http, "https://en.wikipedia.org/w/api.php",
                        {"action": "query", "list": "search", "srsearch": query, "srlimit": 5, "format": "json"})
     return [
-        Hit(f"https://en.wikipedia.org/?curid={r['pageid']}", r["title"], plain(r.get("snippet")), "Wikipedia")
+        Hit(f"https://en.wikipedia.org/wiki/{quote(r['title'].replace(' ', '_'))}", r["title"], plain(r.get("snippet")), "Wikipedia")
         for r in data["query"]["search"]
     ]
 
 
 async def hacker_news(http: httpx.AsyncClient, query: str) -> list[Hit]:
     """Links that programmers shared."""
-    data = await _json(http, "https://hn.algolia.com/api/v1/search", {"query": query, "tags": "story", "hitsPerPage": 8})
+    # Without optionalWords, one unusual word is enough to find nothing.
+    data = await _json(http, "https://hn.algolia.com/api/v1/search",
+                       {"query": query, "optionalWords": query, "tags": "story", "hitsPerPage": 8})
     return [Hit(r["url"], plain(r.get("title")), "", "Hacker News") for r in data["hits"] if r.get("url")]
 
 

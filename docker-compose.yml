@@ -1,0 +1,9 @@
+# Optional: wide web search for the scout, on your own computer.
+#   docker compose up -d
+# then put SEARXNG_URL=http://localhost:8080 in backend/.env
+services:
+  searxng:
+    image: searxng/searxng:latest
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["./searxng:/etc/searxng"]
+    restart: unless-stopped

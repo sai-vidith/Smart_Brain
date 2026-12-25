@@ -72,6 +72,9 @@ npm run dev                                       # http://localhost:3000
 
 Open the site and press **Try it on our sample clinic**. That clinic has mistakes planted on purpose.
 
+For much wider web search, free and on your own computer, start SearXNG with `docker compose up -d` and
+put `SEARXNG_URL=http://localhost:8080` in `backend/.env`.
+
 Tests: `cd backend && pytest`. They open real pages in Chromium, with a scripted stand-in for the AI model.
 
 ## Limits
@@ -80,6 +83,7 @@ Tests: `cd backend && pytest`. They open real pages in Chromium, with a scripted
   likely problems, and confirm big decisions with real users.
 - Automatic checks find only some accessibility problems. Text over pictures and gradients is skipped, not guessed.
 - Scout has no index of the whole web. Out of the box it uses Marginalia, Wikipedia, Hacker News, Crossref and GDELT.
-  For wide coverage, add a Brave key or your own SearXNG server. Marginalia's public key is for non-commercial use.
+  These are free but busy, and some refuse requests at times.
+  For wide coverage, add SearXNG (above) or a Brave key. Marginalia's public key is for development only.
 - A quote can be real and still be misread by the model. Open the page for anything important.
 - Test users see text and layout, not pictures. Sites behind a login or a CAPTCHA will stop them.

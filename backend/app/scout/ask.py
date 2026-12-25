@@ -9,7 +9,7 @@ import httpx
 from app.core.llm import LLM, TEXT, many, obj
 from app.core.runner import Emit
 from app.scout.fetch import Fetcher, Page
-from app.scout.rank import Passage, best_passages, merge, split_passages, url_key
+from app.scout.rank import Passage, best_passages, keywords, merge, split_passages, url_key
 from app.scout.sources import USER_AGENT, Hit, Source
 
 PAGES_PER_ROUND = 8
@@ -52,7 +52,7 @@ class Asker:
         self.pages: list[Page] = []
 
     async def run(self) -> None:
-        searches = [self.question]
+        searches = [keywords(self.question)]
         if self.llm.ready:
             plan = await self.llm.ask(PLAN_RULES, f"Question: {self.question}", PLAN, "search_plan")
             searches = [s.strip()[:200] for s in plan["searches"] if s.strip()][:4] or searches

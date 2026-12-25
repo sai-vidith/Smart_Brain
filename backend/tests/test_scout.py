@@ -4,8 +4,8 @@ import pytest
 from app.scout.ask import Asker, quote_is_real
 from app.scout.collect import collect
 from app.scout.fetch import Fetcher
-from app.scout.rank import best_passages, merge, split_passages, words
-from app.scout.sources import Hit
+from app.scout.rank import best_passages, keywords, merge, split_passages, words
+from app.scout.sources import Hit, wikipedia
 
 
 @pytest.fixture
@@ -70,6 +70,19 @@ def test_merge_limits_pages_from_one_site():
 
 def test_words_keeps_telugu_whole():
     assert words("హైదరాబాద్ చార్మినార్, 1591") == ["హైదరాబాద్", "చార్మినార్", "1591"]
+
+
+def test_keywords():
+    assert keywords("When was the Charminar built, and who built it?") == "Charminar built built"
+    assert keywords("who are you") == "who are you"
+
+
+async def test_a_busy_source_is_asked_once_more(monkeypatch):
+    replies = [httpx.Response(429, headers={"retry-after": "0"}),
+               httpx.Response(200, json={"query": {"search": [{"title": "Laad Bazaar", "snippet": "a <b>market</b>"}]}})]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: replies.pop(0))) as http:
+        [found] = await wikipedia(http, "x")
+    assert (found.url, found.snippet) == ("https://en.wikipedia.org/wiki/Laad_Bazaar", "a market")
 
 
 def test_best_passages_finds_the_right_one():

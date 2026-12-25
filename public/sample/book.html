@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Book a visit (sample site)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;color:#17324d;background:#f6fafc}header{padding:14px 20px;background:#fff;border-bottom:1px solid #dbe7ee;font-weight:700;font-size:19px}
+main{max-width:460px;padding:24px 20px}input{width:100%;padding:12px;margin:0 0 14px;border:1px solid #7b95a6;border-radius:8px;font:inherit}
+button{padding:13px 22px;border:0;border-radius:8px;background:#0e7490;color:#fff;font:inherit;font-weight:600}.error{color:#b91c1c;font-size:11px}
+</style></head><body><header>Sunrise Clinic</header><main><h1>Patient registration</h1>
+<form novalidate><input name="n" placeholder="Full name"><input name="p" placeholder="Contact number (E.164)"><button>Proceed</button><p class="error"></p></form></main>
+<script>
+document.querySelector('form').onsubmit = (e) => {
+  e.preventDefault()
+  if (!e.target.p.value.startsWith('+')) { document.querySelector('.error').textContent = 'Invalid E.164 format'; return }
+  document.querySelector('main').innerHTML = '<h1>Your visit is booked</h1><p>We will call you to fix a time.</p>'
+}
+</script></body></html>

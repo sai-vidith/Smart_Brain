@@ -1,24 +1,19 @@
-# ── Render Blueprint ────────────────────────────────────────────
-# Deploy the Python backend from this monorepo to Render.
-# Render reads this file for one-click deploy.
-#
-# Frontend (Next.js) → Vercel (auto-detects from root)
-# Backend (Python)   → Render (uses this config)
-
+# Backend on Render. The frontend (Next.js) goes to Vercel with NEXT_PUBLIC_API_URL set to this service.
 services:
   - type: web
     name: axon-backend
-    runtime: python
+    runtime: docker
     rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/info
     envVars:
       - key: GROQ_API_KEY
         sync: false
-      - key: GOOGLE_AI_API_KEY
-        sync: false
-      - key: FIREBASE_SERVICE_ACCOUNT_KEY
-        sync: false
       - key: CORS_ORIGINS
-        value: https://your-app.vercel.app,http://localhost:3000
-    healthCheckPath: /health
+        value: '["https://your-app.vercel.app"]'
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      # Chromium is heavy. With 512 MB, open one browser window at a time.
+      - key: MAX_BROWSERS
+        value: "1"
+      - key: MAX_ACTIVE_RUNS
+        value: "1"

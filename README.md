@@ -1,214 +1,85 @@
-<div align="center">
+# Axon
 
-# ⬡ Axon
+**Watch AI test users try your website, and see where they get stuck.**
 
-**Your AI-Powered Second Brain**
+Paste a link and one task, such as "book a visit". Up to five AI test users open the site in a real
+browser at the same time. You watch their screens live, then get a report: who finished, who left, the exact
+step where it went wrong, and problems measured on each page.
 
-*Capture, organize, and recall your knowledge with AI — ask questions, get answers sourced from your own notes.*
+Axon also has a **web scout**. Ask it a question and it searches several open indexes, opens the best pages
+live, and answers with a checked quote for every line. Or name some columns and it collects a table from a website.
 
-![Next.js](https://img.shields.io/badge/Next.js_16-black?style=flat-square&logo=next.js)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=flat-square&logo=firebase&logoColor=black)
-![Tailwind](https://img.shields.io/badge/Tailwind_4-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)
+## Why the test users are different
 
-</div>
+If you ask an AI model to "act like a confused user", it still understands everything. So Axon does not ask it
+to act. Code removes what the person could not see or use *before* the model gets the page.
 
----
+| Test user | What the code enforces |
+| --- | --- |
+| Lakshmi, first smartphone | Small phone, slow 4G, slow CPU. English longer than 12 words is hidden. |
+| Arjun, impatient student | Phone, 7 steps at most, leaves if a page takes over 5 seconds. |
+| Joseph, weak eyesight | Text under 14 px is replaced with "too small to read". |
+| Meera, keyboard only | Can use only what the Tab key reaches. |
+| Ravi, careful shop owner | Laptop. No hard limit, looks for price and contact details before trusting. |
 
-## ✨ Features
+Success is checked on the page: give Axon the words that show the task worked, and a test user who only
+*thinks* they finished does not count.
 
-| Feature | Description |
-|---------|-------------|
-| 📝 **Smart Capture** | Save notes, links, and insights with AI-powered auto-tagging |
-| 🤖 **AI-Powered Recall** | Ask questions and get answers sourced from your own notes |
-| ✨ **Auto-Summarize** | AI generates summaries so you can scan your knowledge fast |
-| 🔍 **Semantic Search** | Find knowledge using meaning, not just keywords (RAG + vector search) |
-| ⚡ **Command Palette** | Keyboard-first — press `Ctrl+K` to navigate anything |
-| 🌐 **Public API** | Rate-limited REST API for external integrations |
-| 🔐 **Firebase Auth** | Email/password, Google Sign-in, and passwordless magic links |
-| 📧 **Welcome Email** | Automated onboarding email for new users |
-
----
-
-## 🏗 Architecture
-
-```mermaid
-graph TB
-    subgraph Frontend["🖥 Frontend — Next.js 16"]
-        UI[React UI + Tailwind] --> APIRoutes[API Routes]
-        UI --> Auth[Firebase Auth]
-    end
-    
-    subgraph Backend["⚙️ Backend — Python FastAPI"]
-        Router[FastAPI Routers] --> RAG[RAG Engine]
-        Router --> MCP[MCP Tool Router]
-        RAG --> Embed[Embedding Service]
-        RAG --> LLM[LLM Providers]
-        LLM --> Groq[Groq — LLaMA 3.3]
-        LLM --> Gemini[Google Gemini]
-    end
-    
-    subgraph Data["💾 Data Layer"]
-        Firestore[(Firebase Firestore)]
-        ChromaDB[(ChromaDB Vectors)]
-    end
-    
-    APIRoutes --> Router
-    Router --> Firestore
-    Embed --> ChromaDB
-```
-
----
-
-## 📁 Project Structure
-
-This is a **monorepo** — frontend and backend live together.
+## How it works
 
 ```
-second-brain/
-│
-├── app/                       # Next.js pages & API routes
-│   ├── dashboard/             # Dashboard (knowledge CRUD, search, chat)
-│   ├── login/                 # Auth (email, Google, magic link)
-│   ├── api/                   # API routes (proxies to backend)
-│   └── docs/                  # Documentation page
-│
-├── components/                # React components
-│   ├── dashboard/             # Dashboard-specific components
-│   ├── landing/               # Landing page sections
-│   └── ui/                    # Reusable UI (shadcn + custom)
-│
-├── lib/                       # Shared utilities
-│   ├── ai/                    # AI providers, RAG, context engine
-│   ├── firebase/              # Firebase config, auth, Firestore
-│   └── email/                 # Nodemailer welcome email
-│
-├── backend/                   # 🐍 Python FastAPI backend
-│   ├── app/
-│   │   ├── main.py            # FastAPI entry point
-│   │   ├── config.py          # Pydantic Settings
-│   │   ├── models/            # Request/Response schemas
-│   │   ├── routers/           # API endpoints
-│   │   ├── services/          # LLM, RAG, Embeddings, MCP
-│   │   ├── db/                # Firebase + ChromaDB
-│   │   └── middleware/        # Auth + Rate limiting
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   └── README.md              # Backend-specific docs
-│
-├── package.json               # Frontend dependencies
-├── .env.example               # Environment template
-└── README.md                  # ← You are here
+Browser (Next.js)
+   |  POST /api/tests, /api/questions, /api/collections
+   |  GET  /api/runs/{id}/events   (live stream, continues after a lost connection)
+FastAPI --- Runner (queue, time limit) --- SQLite (each run is a list of events)
+   |
+   +-- people/   look at the screen -> AI picks one action -> code checks it -> do it -> repeat
+   +-- scout/    plan -> search all sources -> merge -> open pages -> best passages -> answer -> check quotes
+   |
+   +-- web/egress.py   every connection goes through here, and private addresses are refused
 ```
 
----
+Choices worth knowing:
 
-## 🚀 Quick Start
+- **Safety against SSRF.** Strangers paste links, so checking the link once is not enough: a page can redirect or
+  load anything. Chromium and the page fetcher both go through a small proxy that checks every connection and connects
+  to the exact IP it checked, which also stops DNS rebinding.
+- **Events, not state.** Each run is an append-only list. The live screen, a refresh and an old report read the
+  same list. The browser sends the last id it saw, so a lost connection never loses or repeats a step.
+- **Search results are merged by rank** (reciprocal rank fusion), because scores from different sources mean different
+  things. Passages are ranked with BM25, with a word splitter that also works for Telugu and Hindi.
+- **Quotes are checked by code.** A claim without a word-for-word quote on its page is removed.
+- **Good manners.** Scout obeys robots.txt, also after redirects, and sends one request a second to each site.
+  Test users stay on the site you gave, use made-up details, and never press pay or delete-account buttons.
 
-### Prerequisites
+## Run it
 
-- **Node.js** 18+ and **npm**
-- **Python** 3.10+ (for backend)
-- **Firebase** project ([create one](https://console.firebase.google.com))
-- **Groq** API key ([get one](https://console.groq.com))
-- **Google AI** API key ([get one](https://aistudio.google.com/apikey))
-
-### Frontend Setup
+Needs Python 3.13 and Node 22.
 
 ```bash
-# Clone the repo
-git clone https://github.com/saividithvjdq/second-brain.git
-cd second-brain
-
-# Install dependencies
-npm install
-
-# Configure environment
-cp .env.example .env
-# Edit .env with your Firebase + AI keys
-
-# Start development server
-npm run dev
-```
-
-Open **[http://localhost:3000](http://localhost:3000)**
-
-### Backend Setup
-
-```bash
-# Navigate to backend
 cd backend
-
-# Create virtual environment
-python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # Mac/Linux
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure environment
-# Edit backend/.env with your API keys
-
-# Start server
-uvicorn app.main:app --reload --port 8000
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+playwright install chromium
+cp .env.example .env                              # add your free Groq key
+uvicorn app.main:app --port 8000
 ```
 
-API docs at **[http://localhost:8000/docs](http://localhost:8000/docs)**
-
----
-
-## 🔌 API Reference
-
-### Public API (no auth)
-
-```http
-GET /public/brain/query?q=your+question+here
+```bash
+npm install
+npm run dev                                       # http://localhost:3000
 ```
 
-### Authenticated Endpoints
+Open the site and press **Try it on our sample clinic**. That clinic has mistakes planted on purpose.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/ai/summarize` | AI-powered summarization |
-| `POST` | `/ai/auto-tag` | Generate tags for content |
-| `POST` | `/ai/query` | RAG query your knowledge base |
-| `GET` | `/knowledge/` | List knowledge items |
-| `POST` | `/knowledge/` | Create knowledge item |
-| `DELETE` | `/knowledge/{id}` | Delete knowledge item |
+Tests: `cd backend && pytest`. They open real pages in Chromium, with a scripted stand-in for the AI model.
 
----
+## Limits
 
-## 🛠 Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
-| **UI** | shadcn/ui, Framer Motion, GSAP |
-| **Backend** | Python, FastAPI, Pydantic |
-| **AI** | Groq (LLaMA 3.3 70B), Google Gemini 1.5 Flash |
-| **RAG** | ChromaDB (vectors), all-MiniLM-L6-v2 (local embeddings) |
-| **User Context** | Personalized AI via user profiles stored in Firestore |
-| **Database** | Firebase Firestore |
-| **Auth** | Firebase Auth (Email, Google, Magic Link) |
-| **Email** | Nodemailer (Gmail SMTP) |
-| **Deploy** | Vercel (frontend) + Render (backend) |
-
----
-
-## 🚀 Deployment
-
-### Frontend → Vercel
-Vercel auto-detects the Next.js config. Set environment variables in Dashboard.
-
-### Backend → Render
-Set **Root Directory** to `backend` in Render settings, or use the `render.yaml` blueprint.
-
-| Render Setting | Value |
-|---------------|-------|
-| Root Directory | `backend` |
-| Build Command | `pip install -r requirements.txt` |
-| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
-| Health Check | `/health` |
+- Research shows that AI-simulated users can differ from real people. Treat the report as a list of
+  likely problems, and confirm big decisions with real users.
+- Automatic checks find only some accessibility problems. Text over pictures and gradients is skipped, not guessed.
+- Scout has no index of the whole web. Out of the box it uses Marginalia, Wikipedia, Hacker News, Crossref and GDELT.
+  For wide coverage, add a Brave key or your own SearXNG server. Marginalia's public key is for non-commercial use.
+- A quote can be real and still be misread by the model. Open the page for anything important.
+- Test users see text and layout, not pictures. Sites behind a login or a CAPTCHA will stop them.

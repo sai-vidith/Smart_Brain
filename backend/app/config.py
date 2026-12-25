@@ -1,42 +1,40 @@
-"""
-Configuration — Type-safe environment variables using Pydantic Settings.
+"""All settings, read from the environment or a .env file."""
 
-📚 LEARNING:
-    Pydantic Settings automatically reads from .env file and validates types.
-    This is the Python equivalent of using process.env in Node.js,
-    but with automatic validation and type checking.
-"""
-
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # ── Firebase ────────────────────────────────────────────────
-    firebase_service_account_key: str = ""
+    # The AI model. Any OpenAI-compatible server works (Groq, vLLM, Ollama).
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: str = ""
+    groq_api_key: str = ""  # same as llm_api_key; kept so old .env files still work
+    llm_model: str = "openai/gpt-oss-120b"
 
-    # ── AI Providers ────────────────────────────────────────────
-    groq_api_key: str = ""
-    google_ai_api_key: str = ""
+    # Optional search engines. Scout works without them, on open indexes only.
+    marginalia_api_key: str = "public"
+    brave_api_key: str = ""
+    searxng_url: str = ""
 
-    # ── Vector Database ─────────────────────────────────────────
-    chroma_persist_dir: str = "./chroma_data"
+    cors_origins: list[str] = ["http://localhost:3000"]
+    data_dir: str = "./data"
+    chromium_path: str = ""
 
-    # ── CORS ────────────────────────────────────────────────────
-    cors_origins: list[str] = [
-        "http://localhost:3000",   # Next.js dev
-        "http://127.0.0.1:3000",
-    ]
+    # Limits that keep one small server alive.
+    max_active_runs: int = 2
+    run_minutes: int = 15
+    max_queued_runs: int = 20
+    max_browsers: int = 3
+    runs_per_ip_per_hour: int = 10
+    trusted_proxy_hops: int = 0  # 1 on Render, which adds one X-Forwarded-For entry
 
-    # ── Server ──────────────────────────────────────────────────
-    debug: bool = True
-    api_prefix: str = ""
+    # Local development only: "host:port" entries the safety guard lets through.
+    allow_private: list[str] = []
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
+    @property
+    def api_key(self) -> str:
+        return self.llm_api_key or self.groq_api_key
 
 
-# Singleton — import this everywhere
 settings = Settings()

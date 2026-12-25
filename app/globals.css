@@ -59,7 +59,7 @@
   --secondary: #0F0F1A;
   --secondary-foreground: #FFFFFF;
   --muted: #141420;
-  --muted-foreground: #71717A;
+  --muted-foreground: #A1A1AE;
   --accent: #B638FF;
   --accent-foreground: #FFFFFF;
   --destructive: #EF4444;
@@ -93,7 +93,7 @@
   --secondary: #0F0F1A;
   --secondary-foreground: #FFFFFF;
   --muted: #141420;
-  --muted-foreground: #71717A;
+  --muted-foreground: #A1A1AE;
   --accent: #B638FF;
   --accent-foreground: #FFFFFF;
   --destructive: #EF4444;
@@ -102,8 +102,11 @@
   --ring: #7350FF;
 }
 
-* {
-  border-color: var(--border);
+/* In the base layer, so border colour classes can still override it. */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
 }
 
 body {
@@ -624,5 +627,16 @@ h3 {
   100% {
     transform: scale(1.6);
     opacity: 0;
+  }
+}
+
+/* People who ask their device for less motion get less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

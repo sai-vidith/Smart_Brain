@@ -6,8 +6,8 @@ Paste a link and one task, such as "book a visit". Up to five AI test users open
 browser at the same time. You watch their screens live, then get a report: who finished, who left, the exact
 step where it went wrong, and problems measured on each page.
 
-Axon also has a **web scout**. Ask it a question and it searches several open indexes, opens the best pages
-live, and answers with a checked quote for every line. Or name some columns and it collects a table from a website.
+Axon also has a **web scout**. Ask it a question and it searches several open indexes, opens pages live, learns
+from them where to look next, and answers with a checked quote for every line. Or name some columns and it collects a table from a website.
 
 ## Why the test users are different
 
@@ -34,7 +34,7 @@ Browser (Next.js)
 FastAPI --- Runner (queue, time limit) --- SQLite (each run is a list of events)
    |
    +-- people/   look at the screen -> AI picks one action -> code checks it -> do it -> repeat
-   +-- scout/    plan -> search all sources -> merge -> open pages -> best passages -> answer -> check quotes
+   +-- scout/    plan -> (search -> open pages -> learn from them) x N -> best passages -> answer -> check quotes
    |
    +-- web/egress.py   every connection goes through here, and private addresses are refused
 ```
@@ -46,11 +46,31 @@ Choices worth knowing:
   to the exact IP it checked, which also stops DNS rebinding.
 - **Events, not state.** Each run is an append-only list. The live screen, a refresh and an old report read the
   same list. The browser sends the last id it saw, so a lost connection never loses or repeats a step.
-- **Search results are merged by rank** (reciprocal rank fusion), because scores from different sources mean different
-  things. Passages are ranked with BM25, with a word splitter that also works for Telugu and Hindi.
+- **One pool for everything found.** Search results and links from opened pages compete in the same pool, so it does not
+  matter that every source scores in its own way (see below). Passages are ranked with BM25, with a word splitter that also works for Telugu and Hindi.
 - **Quotes are checked by code.** A claim without a word-for-word quote on its page is removed.
 - **Good manners.** Scout obeys robots.txt, also after redirects, and sends one request a second to each site.
   Test users stay on the site you gave, use made-up details, and never press pay or delete-account buttons.
+
+## The Explorer: how scout searches thoroughly
+
+Good pages also hide behind links, behind other words, and on later result pages. So `scout/explore.py` keeps every page
+it has heard of in one pool, and gives each a chance of being good from six clues, such as "looks like the good pages"
+and "a good page links to it". It opens the best five, then widens the pool with new searches: words learned from good
+pages, copies of a good page, and deeper result pages. It also follows links out of pages that were not good.
+
+Measured offline on 25,975 real papers that were not used for tuning (100 questions, right answers known):
+
+| Share of all right pages found | after 50 pages | after 400 pages |
+| --- | --- | --- |
+| Normal search, page after page | 24.7% | 44.5% |
+| Search, read, search again (a common AI agent loop) | 21.1% | 41.3% |
+| Focused crawler, a strong classic method | 26.1% | 51.2% |
+| **Axon Explorer** | **26.6%** | **54.8%** |
+
+The lead grows with the number of pages. At 50 pages the crawler is just as good. The Explorer
+also sends about three times as many searches as the others. The parts are known research ideas; the mix and the learned
+weights are ours. How it was measured, and what did not work: [backend/bench](backend/bench/README.md).
 
 ## Run it
 
@@ -85,5 +105,6 @@ Tests: `cd backend && pytest`. They open real pages in Chromium, with a scripted
 - Scout has no index of the whole web. Out of the box it uses Marginalia, Wikipedia, Hacker News, Crossref and GDELT.
   These are free but busy, and some refuse requests at times.
   For wide coverage, add SearXNG (above) or a Brave key. Marginalia's public key is for development only.
+- The Explorer was measured on research papers, not on the live web. Even the best method there missed almost half.
 - A quote can be real and still be misread by the model. Open the page for anything important.
 - Test users see text and layout, not pictures. Sites behind a login or a CAPTCHA will stop them.

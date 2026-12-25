@@ -1,13 +1,10 @@
-"""Chooses which pages to open and which passages to read. Plain maths, no AI."""
+"""Splits text into words and passages, and finds the passages that fit a question. Plain maths, no AI."""
 
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
-
-from app.scout.sources import Hit
 
 # Split on spaces and punctuation, not on \w: Python's \w breaks Telugu and Hindi
 # words apart at their vowel signs.
@@ -35,28 +32,6 @@ def keywords(question: str) -> str:
 def url_key(url: str) -> str:
     parts = urlsplit(url)
     return f"{(parts.hostname or '').removeprefix('www.')}{parts.path.rstrip('/')}?{parts.query}"
-
-
-def merge(lists: Iterable[list[Hit]], per_site: int = 2) -> list[Hit]:
-    """Combine many ranked lists into one with reciprocal rank fusion.
-
-    A page scores 1/(60+rank) in each list it appears in, so pages that several
-    sources agree on rise, without comparing scores that mean different things.
-    """
-    scores: Counter[str] = Counter()
-    first: dict[str, Hit] = {}
-    for hits in lists:
-        for rank, hit in enumerate(hits, 1):
-            key = url_key(hit.url)
-            scores[key] += 1 / (60 + rank)
-            first.setdefault(key, hit)
-    result, used = [], Counter()
-    for key, _ in scores.most_common():
-        site = key.split("/")[0].split("?")[0]
-        if used[site] < per_site:
-            used[site] += 1
-            result.append(first[key])
-    return result
 
 
 @dataclass

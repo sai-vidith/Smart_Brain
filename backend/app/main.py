@@ -42,6 +42,7 @@ class NewTest(BaseModel):
 
 class NewQuestion(BaseModel):
     question: short(500, 5)
+    thorough: bool = False
 
 
 class NewCollection(BaseModel):
@@ -61,7 +62,7 @@ async def lifespan(app: FastAPI):
         await run_test(run_id, given, emit, pool, llm)
 
     async def ask_job(run_id: str, given: dict, emit: Emit) -> None:
-        await Asker(given["question"], emit, llm, fetcher, active_sources()).run()
+        await Asker(given["question"], emit, llm, fetcher, active_sources(), given["thorough"]).run()
 
     async def collect_job(run_id: str, given: dict, emit: Emit) -> None:
         await collect(given, emit, llm, fetcher)
@@ -136,7 +137,7 @@ async def new_test(body: NewTest, request: Request) -> dict:
 
 @app.post("/api/questions", status_code=201)
 async def new_question(body: NewQuestion, request: Request) -> dict:
-    return start(request, "ask", {"question": body.question})
+    return start(request, "ask", {"question": body.question, "thorough": body.thorough})
 
 
 @app.post("/api/collections", status_code=201)

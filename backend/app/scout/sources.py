@@ -39,62 +39,64 @@ async def _json(http: httpx.AsyncClient, url: str, params: dict, headers: dict |
     return reply.json()
 
 
-async def marginalia(http: httpx.AsyncClient, query: str) -> list[Hit]:
+async def marginalia(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
     """An independent index of small and text-heavy sites."""
-    data = await _json(http, "https://api2.marginalia-search.com/search", {"query": query, "count": 10},
+    data = await _json(http, "https://api2.marginalia-search.com/search", {"query": query, "count": 10, "page": page + 1},
                        {"API-Key": settings.marginalia_api_key})
     return [Hit(r["url"], plain(r.get("title")), plain(r.get("description")), "Marginalia") for r in data["results"]]
 
 
-async def wikipedia(http: httpx.AsyncClient, query: str) -> list[Hit]:
+async def wikipedia(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
     data = await _json(http, "https://en.wikipedia.org/w/api.php",
-                       {"action": "query", "list": "search", "srsearch": query, "srlimit": 5, "format": "json"})
+                       {"action": "query", "list": "search", "srsearch": query, "srlimit": 5, "sroffset": page * 5, "format": "json"})
     return [
         Hit(f"https://en.wikipedia.org/wiki/{quote(r['title'].replace(' ', '_'))}", r["title"], plain(r.get("snippet")), "Wikipedia")
         for r in data["query"]["search"]
     ]
 
 
-async def hacker_news(http: httpx.AsyncClient, query: str) -> list[Hit]:
+async def hacker_news(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
     """Links that programmers shared."""
     # Without optionalWords, one unusual word is enough to find nothing.
     data = await _json(http, "https://hn.algolia.com/api/v1/search",
-                       {"query": query, "optionalWords": query, "tags": "story", "hitsPerPage": 8})
+                       {"query": query, "optionalWords": query, "tags": "story", "hitsPerPage": 8, "page": page})
     return [Hit(r["url"], plain(r.get("title")), "", "Hacker News") for r in data["hits"] if r.get("url")]
 
 
-async def crossref(http: httpx.AsyncClient, query: str) -> list[Hit]:
+async def crossref(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
     """Research papers."""
     data = await _json(http, "https://api.crossref.org/works",
-                       {"query": query, "rows": 5, "select": "URL,title,abstract"})
+                       {"query": query, "rows": 5, "offset": page * 5, "select": "URL,title,abstract"})
     return [
         Hit(r["URL"], plain(r["title"][0]), plain(r.get("abstract"))[:500], "Crossref")
         for r in data["message"]["items"] if r.get("title")
     ]
 
 
-async def gdelt(http: httpx.AsyncClient, query: str) -> list[Hit]:
-    """News from around the world, in many languages."""
+async def gdelt(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
+    """News from around the world, in many languages. It has one result page, and allows one request every 5 seconds."""
+    if page:
+        return []
     data = await _json(http, "https://api.gdeltproject.org/api/v2/doc/doc",
                        {"query": query, "mode": "artlist", "format": "json", "maxrecords": 10, "sort": "hybridrel"})
     return [Hit(r["url"], plain(r.get("title")), "", "GDELT news") for r in data.get("articles", [])]
 
 
-async def brave(http: httpx.AsyncClient, query: str) -> list[Hit]:
+async def brave(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
     """A full web index. Needs BRAVE_API_KEY."""
-    data = await _json(http, "https://api.search.brave.com/res/v1/web/search", {"q": query, "count": 10},
+    data = await _json(http, "https://api.search.brave.com/res/v1/web/search", {"q": query, "count": 10, "offset": min(page, 9)},
                        {"X-Subscription-Token": settings.brave_api_key})
     results = data.get("web", {}).get("results", [])
     return [Hit(r["url"], plain(r.get("title")), plain(r.get("description")), "Brave") for r in results]
 
 
-async def searxng(http: httpx.AsyncClient, query: str) -> list[Hit]:
+async def searxng(http: httpx.AsyncClient, query: str, page: int = 0) -> list[Hit]:
     """Your own SearXNG server, which asks many search engines at once. Needs SEARXNG_URL."""
-    data = await _json(http, f"{settings.searxng_url.rstrip('/')}/search", {"q": query, "format": "json"})
+    data = await _json(http, f"{settings.searxng_url.rstrip('/')}/search", {"q": query, "format": "json", "pageno": page + 1})
     return [Hit(r["url"], plain(r.get("title")), plain(r.get("content")), "SearXNG") for r in data["results"][:10]]
 
 
-Source = Callable[[httpx.AsyncClient, str], Awaitable[list[Hit]]]
+Source = Callable[[httpx.AsyncClient, str, int], Awaitable[list[Hit]]]
 
 
 def active_sources() -> dict[str, Source]:

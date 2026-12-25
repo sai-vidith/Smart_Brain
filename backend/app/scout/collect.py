@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlsplit
 from app.core.llm import LLM, MAYBE_TEXT, many, obj
 from app.core.runner import Emit
 from app.scout.ask import flat
-from app.scout.fetch import Fetcher, Page, parse
+from app.scout.fetch import NOT_A_PAGE, Fetcher, Page, parse
 from app.web.guard import same_site
 
 ROWS = obj(rows=many(obj(values=many(MAYBE_TEXT))))
@@ -151,7 +151,7 @@ def good_links(page: Page, home: str) -> list[str]:
             continue
         if not link.startswith("http") or not same_site(link, home) or link in links:
             continue
-        if re.search(r"\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|css|js|mp4)$", path, re.IGNORECASE):
+        if NOT_A_PAGE.search(link):
             continue
         if path.startswith(section) or looks_like_next(link):
             links.append(link)

@@ -1,10 +1,13 @@
+import asyncio
+
 import httpx
 import pytest
 
 from app.scout.ask import Asker, quote_is_real
 from app.scout.collect import collect
-from app.scout.fetch import Fetcher
-from app.scout.rank import best_passages, keywords, merge, split_passages, words
+from app.scout.explore import Explorer
+from app.scout.fetch import Fetcher, page_links, read_html
+from app.scout.rank import best_passages, keywords, split_passages, words
 from app.scout.sources import Hit, wikipedia
 
 
@@ -37,6 +40,22 @@ async def test_reads_a_page_and_obeys_robots(web, fetcher):
     assert (await fetcher.open(f"{web}/private/index.html")).status == "robots"
 
 
+async def test_a_page_that_never_answers_is_given_up(monkeypatch):
+    class Stuck:
+        async def open(self, url):
+            await asyncio.sleep(60)
+
+    monkeypatch.setattr("app.scout.ask.PAGE_SECONDS", 0.05)
+    page = await Asker("solar pumps", None, None, Stuck(), {})._open(Hit("https://a.in", "Pumps", "Solar pumps cost less", "Test"))
+    assert (page.status, page.text) == ("summary", "Solar pumps cost less")
+
+
+def test_page_links_skips_menus_and_files():
+    body = b"""<html><body><nav><a href="/menu">Main menu link</a></nav><p><a href="/next#top">Solar pump prices</a>
+    <a href="/x.pdf">A long pdf label</a><a href="/s">Home</a><a href="javascript:x()">Run some script</a></p></body></html>"""
+    assert page_links(read_html("https://a.in/b", body, "read")) == [("https://a.in/next", "Solar pump prices")]
+
+
 async def test_uses_a_browser_when_a_page_needs_javascript(web, fetcher):
     page = await fetcher.open(f"{web}/app.html")
     assert page.status == "browser" and "completed in 1591" in page.text
@@ -59,13 +78,27 @@ async def test_dead_page_comes_from_the_archive(web, fetcher, monkeypatch):
     assert page.status == "archived" and "Old words" in page.text
 
 
-def test_merge_prefers_pages_that_several_sources_found():
-    merged = merge([[hit("https://a.com/1"), hit("https://b.com/")], [hit("https://www.b.com"), hit("https://c.com/")]])
-    assert merged[0].url == "https://b.com/" and len(merged) == 3
+def test_explorer_prefers_what_good_pages_point_to():
+    x = Explorer("solar pumps")
+    assert x.next_searches(1) == [("solar pumps", 0)]
+    x.add_results([("a", "Solar pumps for small farms"), ("b", "Pump sale discount offer"), ("c", "Cricket scores today")])
+    assert x.next_pages(1)[0][0] == "a"
+    x.add_page("a", "Solar pumps help farms with irrigation", [("d", "Irrigation cost report"), ("b", "Pump sale")], good=True)
+    x.add_page("c", "Cricket", [], good=False)
+    assert {url for url, _ in x.next_pages(5)} == {"b", "d"}  # opened pages never come back
 
 
-def test_merge_limits_pages_from_one_site():
-    assert len(merge([[hit(f"https://a.com/{i}") for i in range(9)]])) == 2
+def test_explorer_learns_new_search_words_and_goes_deeper():
+    x = Explorer("solar pumps")
+    x.next_searches(1)
+    x.add_results([(str(i), f"Solar pumps note {i}") for i in range(8)])
+    for i in range(3):
+        x.add_page(str(i), "solar pumps also need drip irrigation", [], good=True)
+    searches = x.next_searches(6)
+    assert any({"solar", "pumps"} < set(s.split()) for s, _ in searches)  # the question plus a learned word
+    assert not any("also" in s for s, _ in searches)
+    assert ("solar pumps", 1) in searches  # the second result page
+    assert len({(frozenset(s.split()), page) for s, page in searches}) == len(searches)
 
 
 def test_words_keeps_telugu_whole():
@@ -101,10 +134,10 @@ def test_quote_check(quote, real):
 async def run_asker(web, fetcher, llm):
     events = []
 
-    async def good(http, query):
-        return [hit(f"{web}/article.html"), hit(f"{web}/private/index.html")]
+    async def good(http, query, page):
+        return [] if page else [hit(f"{web}/article.html"), hit(f"{web}/private/index.html")]
 
-    async def broken(http, query):
+    async def broken(http, query, page):
         raise httpx.ConnectError("down")
 
     await Asker("When was the Charminar completed?", lambda t, d: events.append((t, d)), llm, fetcher,
@@ -118,14 +151,14 @@ async def test_answer_keeps_only_claims_with_a_real_quote(web, fetcher):
         {"text": "It is 80 metres tall.", "passage": 1, "quote": "the tower is eighty metres tall"},
         {"text": "Wrong number.", "passage": 99, "quote": "was completed in 1591 by Muhammad Quli Qutb Shah"},
     ]
-    llm = Replies(search_plan={"searches": ["charminar year"]}, answer=[
+    llm = Replies(judge={"helpful": [1]}, search_plan={"searches": ["charminar year"]}, answer=[
         {"claims": claims, "missing": ["charminar height"]}, {"claims": claims, "missing": ["again"]}])
     events = await run_asker(web, fetcher, llm)
     kind, answer = events[-1]
     assert kind == "answer" and answer["dropped"] == 2
     assert [c["text"] for c in answer["claims"]] == ["It was completed in 1591."]
     assert answer["claims"][0]["url"].endswith("/article.html")
-    assert any(t == "search" and d["failed"] for t, d in events)
+    assert sum(t == "search" and d["failed"] for t, d in events) <= 2  # a broken source is soon left alone
     assert sum(t == "plan" for t, _ in events) == 2  # exactly one follow-up round
     assert sum(t == "page" for t, _ in events) == 2  # and no page is opened twice
 

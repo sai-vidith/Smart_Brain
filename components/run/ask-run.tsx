@@ -5,9 +5,10 @@ import { type Claim, type Run, type RunEvent, useEventsOf } from '@/lib/api'
 
 type Plan = { searches: string[]; follow_up?: boolean }
 type Found = { source: string; query: string; found: number; failed: boolean }
-type Opened = { url: string; title: string; source: string; status: string; words: number; date: string }
-type Answer = { claims: Claim[]; dropped: number; pages_read: number }
-type Quotes = { quotes: Omit<Claim, 'text'>[]; pages_read: number }
+type Opened = { url: string; title: string; source: string; status: string; words: number; date: string; helpful: boolean }
+type Summary = { pages_read: number; helpful: number; last: number; last_helpful: number }
+type Answer = Summary & { claims: Claim[]; dropped: number }
+type Quotes = Summary & { quotes: Omit<Claim, 'text'>[] }
 
 export const PAGE_STATUS: Record<string, string> = {
     read: 'Read live', browser: 'Read live in a browser', archived: 'Gone, read from the Wayback Machine',
@@ -37,6 +38,8 @@ export function AskRun({ run, events, ended }: { run: Run; events: RunEvent[]; e
     const answer = useEventsOf<Answer>(events, 'answer')[0]
     const quotes = useEventsOf<Quotes>(events, 'quotes')[0]
     const read = pages.filter((p) => p.words > 0).length
+    const summary = answer ?? quotes
+    const shown = [...pages].sort((a, b) => Number(b.helpful) - Number(a.helpful))
 
     const allFailed = searches.length > 0 && searches.every((s) => s.failed)
     const sources = Object.entries(
@@ -89,6 +92,12 @@ export function AskRun({ run, events, ended }: { run: Run; events: RunEvent[]; e
                     {!ended && <Loader2 className="size-5 animate-spin text-primary" />}
                     {ended ? `Read ${read} pages` : pages.length ? 'Reading pages' : 'Searching'}
                 </h2>
+                {summary && summary.last > 0 && (
+                    <p>
+                        {summary.helpful} of them helped, and {summary.last_helpful} of the last {summary.last}.{' '}
+                        {summary.last_helpful * 4 >= summary.last ? 'Good pages were still turning up, so there is probably more to find.' : 'New pages had mostly stopped helping. This does not prove that nothing is left.'}
+                    </p>
+                )}
                 {plans.length > 0 && (
                     <ul className="flex flex-wrap gap-2">
                         {plans.flatMap((p) => p.searches.map((s) => (
@@ -104,14 +113,14 @@ export function AskRun({ run, events, ended }: { run: Run; events: RunEvent[]; e
                     </p>
                 )}
                 <ul className="divide-y divide-border">
-                    {pages.map((p) => (
+                    {shown.map((p) => (
                         <li key={p.url} className="flex items-center gap-3 py-3">
                             {p.status === 'archived' ? <Archive className="size-4 shrink-0 text-amber-200" />
-                                : p.words > 0 ? <Check className="size-4 shrink-0 text-emerald-300" />
+                                : p.helpful ? <Check className="size-4 shrink-0 text-emerald-300" />
                                     : <Minus className="size-4 shrink-0 text-muted-foreground" />}
                             <div className="min-w-0 flex-1">
                                 <SafeLink url={p.url} className="flex items-center gap-1.5 hover:underline"><span className="truncate">{p.title || p.url}</span><ExternalLink className="size-3.5 shrink-0" /></SafeLink>
-                                <p className="truncate text-sm text-muted-foreground">{site(p.url)}, from {p.source}{p.date && `, ${p.date}`}. {PAGE_STATUS[p.status]}</p>
+                                <p className="truncate text-sm text-muted-foreground">{site(p.url)}, from {p.source}{p.date && `, ${p.date}`}. {PAGE_STATUS[p.status]}{p.words > 0 && (p.helpful ? ', helped' : ', did not help')}</p>
                             </div>
                         </li>
                     ))}

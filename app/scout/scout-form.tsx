@@ -21,7 +21,7 @@ export function ScoutForm() {
         const form = new FormData(event.currentTarget)
         if (mode === 'ask') {
             const question = String(form.get('question'))
-            start('/api/questions', { question }, question)
+            start('/api/questions', { question, thorough: form.has('thorough') }, question)
             return
         }
         const url = String(form.get('url'))
@@ -47,7 +47,11 @@ export function ScoutForm() {
                     <textarea id="question" name="question" required minLength={5} maxLength={500} rows={3}
                         placeholder="Which Indian cities have free public health clinics, and what do they treat?"
                         className={cn(boxStyle, 'h-auto resize-y py-3')} />
-                    {info && <p className="mt-3 text-sm text-muted-foreground">Searches {info.sources.join(', ')}, then opens the best pages live.</p>}
+                    <label className="mt-4 flex cursor-pointer items-start gap-3">
+                        <input type="checkbox" name="thorough" className="mt-0.5 size-6 shrink-0 accent-[#7350FF]" />
+                        <span>Search thoroughly<span className="block text-sm text-muted-foreground">Opens up to 60 pages instead of 15. Takes a few minutes.</span></span>
+                    </label>
+                    {info && <p className="mt-4 text-sm text-muted-foreground">Searches {info.sources.join(', ')}, then follows links from the pages it opens.</p>}
                 </div>
             ) : (
                 <div className="glass-card grid gap-5 rounded-2xl p-6 md:grid-cols-[1fr_9rem]">

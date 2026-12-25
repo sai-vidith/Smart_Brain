@@ -5,8 +5,9 @@ by JavaScript, and look in the Wayback Machine if the page is gone.
 """
 
 import asyncio
+import re
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -21,6 +22,8 @@ from app.web.egress import EgressProxy
 
 MAX_BYTES = 3_000_000
 THIN = 250  # characters; less than this usually means the page needs JavaScript
+
+NOT_A_PAGE = re.compile(r"\.(jpg|jpeg|png|gif|webp|svg|pdf|zip|css|js|mp4)([?#]|$)", re.IGNORECASE)
 
 
 @dataclass
@@ -149,3 +152,20 @@ def parse(body: bytes) -> lxml.html.HtmlElement | None:
     except (lxml.etree.ParserError, ValueError):
         return None
     return tree
+
+
+def page_links(page: Page, most: int = 80) -> list[tuple[str, str]]:
+    """Links to other pages, with their text. Short labels such as "Home" say nothing, so they are left out."""
+    tree = parse(page.html) if page.html else None
+    if tree is None:
+        return []
+    links = {}
+    for a in tree.xpath("//a[@href][not(ancestor::nav or ancestor::footer or ancestor::header)]"):
+        label = " ".join(a.text_content().split())
+        try:
+            link = urljoin(page.url, a.get("href")).split("#")[0]
+        except ValueError:
+            continue
+        if link.startswith("http") and len(label) >= 8 and link != page.url and not NOT_A_PAGE.search(link):
+            links.setdefault(link, label[:200])
+    return list(links.items())[:most]
